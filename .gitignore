@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.installed.cfg
+*.egg
+build/
+dist/
+
+# Virtual Environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# Large binary GRIB2 sample files
+*.bin
+
+# Temporary working directories
+uploads/
+exports/
+scratch/
+scratch_test/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

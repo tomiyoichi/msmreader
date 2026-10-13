@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>気象庁 GPV-MSM データ解析・可視化・変換ダッシュボード</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Meiryo", sans-serif; }
+    .tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <i class="ph-bold ph-cloud-sun text-3xl text-sky-400"></i>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">GPV-MSM Studio</h1>
+          <p class="text-xs text-slate-400">気象庁 メソ数値予報モデル (GRIB2) 判読・可視化・エリア抽出・変換支援</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-3">
+        <button onclick="loadSample('surf')" class="px-3 py-1.5 text-xs bg-sky-600 hover:bg-sky-500 rounded font-medium transition flex items-center gap-1">
+          <i class="ph-bold ph-airplane-landing"></i> 地上データ(Sample)
+        </button>
+        <button onclick="loadSample('upper')" class="px-3 py-1.5 text-xs bg-indigo-600 hover:bg-indigo-500 rounded font-medium transition flex items-center gap-1">
+          <i class="ph-bold ph-airplane-takeoff"></i> 気圧面データ(Sample)
+        </button>
+        <label class="px-3 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 rounded font-medium transition cursor-pointer flex items-center gap-1">
+          <i class="ph-bold ph-upload-simple"></i> GRIB2 アップロード
+          <input type="file" id="fileUpload" class="hidden" onchange="uploadGrib2(event)">
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Layout -->
+  <div class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full grid grid-cols-1 lg:grid-cols-4 gap-6">
+
+    <!-- Left Sidebar: Controls & Metadata -->
+    <div class="lg:col-span-1 space-y-5">
+
+      <!-- Status Card -->
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1">
+          <i class="ph-bold ph-info"></i> データセット情報
+        </h2>
+        <div id="datasetInfo" class="text-sm space-y-1.5">
+          <p class="text-slate-500">データを読み込み中...</p>
+        </div>
+      </div>
+
+      <!-- Controls Card -->
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+          <i class="ph-bold ph-sliders"></i> 表示・抽出コントロール
+        </h2>
+
+        <!-- Variable Selector -->
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">気象要素 (Variable)</label>
+          <select id="varSelect" class="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-sky-500" onchange="refreshView()">
+            <option value="t">地上2m気温 (t)</option>
+            <option value="prmsl">海面更生気圧 (prmsl)</option>
+            <option value="apcp">1時間降水量 (apcp)</option>
+            <option value="wind">10m風速 (wind)</option>
+            <option value="r">相対湿度 (r)</option>
+            <option value="tcdc">全雲量 (tcdc)</option>
+            <option value="avg_sdswrf">全天日射量 (avg_sdswrf)</option>
+          </select>
+        </div>
+
+        <!-- Upper Level (hidden if surf) -->
+        <div id="levelContainer" class="hidden">
+          <label class="block text-xs font-medium text-slate-700 mb-1">気圧面 (Level)</label>
+          <select id="levelSelect" class="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2" onchange="refreshView()">
+            <option value="1000">1000 hPa (地表面付近)</option>
+            <option value="850">850 hPa (下層・気温/雨雲)</option>
+            <option value="700">700 hPa (湿潤域/上昇流)</option>
+            <option value="500">500 hPa (中層・寒気/渦度)</option>
+            <option value="300">300 hPa (上層ジェット)</option>
+          </select>
+        </div>
+
+        <!-- Forecast Time Slider -->
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="text-xs font-medium text-slate-700">予報時間 (FT)</label>
+            <span id="stepLabel" class="text-xs font-bold text-sky-600 bg-sky-50 px-2 py-0.5 rounded">+0 時間後</span>
+          </div>
+          <input type="range" id="stepSlider" min="0" max="15" value="0" step="1" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600" oninput="onStepSlider(this.value)">
+          <div class="flex justify-between text-[10px] text-slate-400 mt-1" id="stepMarks">
+            <span>FT=0</span>
+            <span>FT=15</span>
+          </div>
+        </div>
+
+        <!-- Area Preset -->
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">エリア抽出・表示地域</label>
+          <select id="areaSelect" class="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2" onchange="refreshView()">
+            <option value="">日本全域 (Full Domain)</option>
+            <option value="kanto">関東地方</option>
+            <option value="kinki">近畿・関西地方</option>
+            <option value="chubu">中部・東海・北陸</option>
+            <option value="tohoku">東北地方</option>
+            <option value="hokkaido">北海道</option>
+            <option value="chugoku">中国地方</option>
+            <option value="shikoku">四国地方</option>
+            <option value="kyushu">九州地方</option>
+            <option value="okinawa">沖縄・南西諸島</option>
+          </select>
+        </div>
+
+        <!-- Overlays -->
+        <div class="pt-2 border-t border-slate-200 space-y-2">
+          <label class="flex items-center text-xs text-slate-700 cursor-pointer">
+            <input type="checkbox" id="checkWind" checked class="rounded text-sky-600 mr-2" onchange="refreshView()">
+            風速ベクトル（矢羽・矢印）を重畳
+          </label>
+          <label class="flex items-center text-xs text-slate-700 cursor-pointer">
+            <input type="checkbox" id="checkPrmsl" checked class="rounded text-sky-600 mr-2" onchange="refreshView()">
+            等圧線（海面気圧 isobars）を重畳
+          </label>
+        </div>
+      </div>
+
+      <!-- Export Card -->
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+        <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+          <i class="ph-bold ph-download-simple"></i> データ変換・エクスポート
+        </h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="downloadFormat('netcdf')" class="p-2 text-xs bg-slate-100 hover:bg-slate-200 rounded text-slate-700 font-medium flex items-center justify-center gap-1 border border-slate-300">
+            <i class="ph-bold ph-file-arrow-down"></i> NetCDF (.nc)
+          </button>
+          <button onclick="downloadFormat('geotiff')" class="p-2 text-xs bg-slate-100 hover:bg-slate-200 rounded text-slate-700 font-medium flex items-center justify-center gap-1 border border-slate-300">
+            <i class="ph-bold ph-image-square"></i> GeoTIFF (.tif)
+          </button>
+          <button onclick="downloadFormat('csv')" class="p-2 text-xs bg-slate-100 hover:bg-slate-200 rounded text-slate-700 font-medium flex items-center justify-center gap-1 border border-slate-300">
+            <i class="ph-bold ph-table"></i> 地点CSV (.csv)
+          </button>
+          <button onclick="downloadMapImage()" class="p-2 text-xs bg-slate-100 hover:bg-slate-200 rounded text-slate-700 font-medium flex items-center justify-center gap-1 border border-slate-300">
+            <i class="ph-bold ph-file-png"></i> 天気図画像 (PNG)
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400">※エリア抽出で選択中の領域がそのまま出力されます</p>
+      </div>
+
+    </div>
+
+    <!-- Right: Main Display Panels -->
+    <div class="lg:col-span-3 space-y-4">
+
+      <!-- Navigation Tabs -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="flex border-b border-slate-200 px-4">
+          <button onclick="switchTab('map')" id="tab-map" class="py-3 px-4 text-sm tab-active flex items-center gap-1.5">
+            <i class="ph-bold ph-map-trifold"></i> 2D 気象天気図マップ
+          </button>
+          <button onclick="switchTab('meteo')" id="tab-meteo" class="py-3 px-4 text-sm text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
+            <i class="ph-bold ph-chart-line-up"></i> ピンポイント時系列予報 (メテオグラム)
+          </button>
+          <button onclick="switchTab('meta')" id="tab-meta" class="py-3 px-4 text-sm text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
+            <i class="ph-bold ph-list-dashes"></i> メタデータ・収録変数一覧
+          </button>
+        </div>
+
+        <!-- Panel 1: Map View -->
+        <div id="panel-map" class="p-4 flex flex-col items-center">
+          <div class="w-full flex justify-between items-center mb-3">
+            <span id="mapTitle" class="text-sm font-semibold text-slate-700">天気図レンダリング中...</span>
+            <div class="flex items-center space-x-2">
+              <span id="loadingSpinner" class="hidden text-xs text-sky-600 flex items-center gap-1">
+                <i class="ph-bold ph-spinner animate-spin"></i> 生成中...
+              </span>
+              <button onclick="refreshView()" class="p-1.5 text-slate-500 hover:text-sky-600 text-xs rounded border border-slate-200 bg-slate-50">
+                <i class="ph-bold ph-arrows-clockwise"></i> 更新
+              </button>
+            </div>
+          </div>
+          <div class="w-full bg-slate-100 rounded-lg border border-slate-200 overflow-hidden flex justify-center items-center min-h-[500px]">
+            <img id="mapImage" src="" alt="Weather Map" class="max-w-full h-auto object-contain rounded-lg shadow-sm">
+          </div>
+        </div>
+
+        <!-- Panel 2: Meteogram View -->
+        <div id="panel-meteo" class="p-4 hidden flex-col items-center">
+          <div class="w-full flex justify-between items-center mb-4">
+            <div class="flex items-center space-x-3">
+              <label class="text-xs font-medium text-slate-700">対象都市:</label>
+              <select id="citySelect" class="text-sm bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5" onchange="refreshMeteo()">
+                <option value="東京">東京</option>
+                <option value="札幌">札幌</option>
+                <option value="仙台">仙台</option>
+                <option value="新潟">新潟</option>
+                <option value="金沢">金沢</option>
+                <option value="名古屋">名古屋</option>
+                <option value="大阪">大阪</option>
+                <option value="広島">広島</option>
+                <option value="福岡">福岡</option>
+                <option value="那覇">那覇</option>
+              </select>
+            </div>
+            <button onclick="refreshMeteo()" class="px-3 py-1 text-xs bg-sky-50 text-sky-600 hover:bg-sky-100 rounded border border-sky-200">
+              <i class="ph-bold ph-arrows-clockwise"></i> 再描画
+            </button>
+          </div>
+          <div class="w-full bg-slate-100 rounded-lg border border-slate-200 p-2 flex justify-center items-center min-h-[500px]">
+            <img id="meteoImage" src="" alt="Meteogram" class="max-w-full h-auto object-contain rounded-lg">
+          </div>
+        </div>
+
+        <!-- Panel 3: Metadata Table -->
+        <div id="panel-meta" class="p-4 hidden">
+          <h3 class="text-sm font-semibold text-slate-700 mb-3">収録気象パラメータ仕様</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border border-slate-200 rounded-lg">
+              <thead class="bg-slate-100 text-slate-600">
+                <tr>
+                  <th class="p-2 border-b">ID</th>
+                  <th class="p-2 border-b">日本語名称</th>
+                  <th class="p-2 border-b">英語名称</th>
+                  <th class="p-2 border-b">単位</th>
+                  <th class="p-2 border-b">階層区分</th>
+                </tr>
+              </thead>
+              <tbody id="varTableBody" class="divide-y divide-slate-200">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    let currentData = null;
+    let currentTab = 'map';
+
+    async function init() {
+      await fetchInfo();
+    }
+
+    async function fetchInfo() {
+      try {
+        const res = await fetch('/api/info');
+        const data = await res.json();
+        if (data.loaded) {
+          currentData = data;
+          renderMetadata(data);
+          refreshView();
+        } else {
+          // Auto load surface sample
+          await loadSample('surf');
+        }
+      } catch (e) {
+        console.error("Failed to load info", e);
+      }
+    }
+
+    function renderMetadata(data) {
+      document.getElementById('datasetInfo').innerHTML = `
+        <div class="flex justify-between"><span class="text-slate-400">ファイル:</span> <span class="font-medium truncate max-w-[150px]" title="${data.filename}">${data.filename}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">種別:</span> <span class="font-medium text-sky-600">${data.type_label}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">初期時刻:</span> <span class="font-medium">${data.ref_time || '-'}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">格子点:</span> <span class="font-medium">${data.grid.nj} x ${data.grid.ni} (${(data.grid.nj * data.grid.ni).toLocaleString()}点)</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">予報時刻数:</span> <span class="font-medium">${data.steps.length} 時刻 (FT: ${data.steps[0]}~${data.steps[data.steps.length - 1]}h)</span></div>
+      `;
+
+      // Update Slider
+      const slider = document.getElementById('stepSlider');
+      slider.min = data.steps[0];
+      slider.max = data.steps[data.steps.length - 1];
+      slider.step = data.steps.length > 1 ? (data.steps[1] - data.steps[0]) : 1;
+      slider.value = data.steps[0];
+      document.getElementById('stepLabel').innerText = `+${slider.value} 時間後`;
+      document.getElementById('stepMarks').innerHTML = `<span>FT=${slider.min}</span><span>FT=${slider.max}</span>`;
+
+      // Update Variables Select
+      const select = document.getElementById('varSelect');
+      select.innerHTML = '';
+      data.variables.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v.var_id;
+        opt.innerText = `${v.name_ja} (${v.var_id}) [${v.unit}]`;
+        select.appendChild(opt);
+      });
+      // Add synthesized wind if not upper
+      if (!data.is_upper) {
+        const optWind = document.createElement('option');
+        optWind.value = 'wind';
+        optWind.innerText = '10m合成風速 (wind) [m/s]';
+        select.appendChild(optWind);
+      }
+
+      // Upper level toggle
+      const lvlCont = document.getElementById('levelContainer');
+      const lvlSel = document.getElementById('levelSelect');
+      if (data.is_upper && data.levels.length > 0) {
+        lvlCont.classList.remove('hidden');
+        lvlSel.innerHTML = '';
+        data.levels.forEach(l => {
+          const opt = document.createElement('option');
+          opt.value = l;
+          opt.innerText = `${l} hPa`;
+          if (l === 850 || l === 1000) opt.selected = true;
+          lvlSel.appendChild(opt);
+        });
+      } else {
+        lvlCont.classList.add('hidden');
+      }
+
+      // Table
+      const tbody = document.getElementById('varTableBody');
+      tbody.innerHTML = '';
+      data.variables.forEach(v => {
+        tbody.innerHTML += `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2 font-mono font-medium text-sky-600">${v.var_id}</td>
+            <td class="p-2 font-medium">${v.name_ja}</td>
+            <td class="p-2 text-slate-500">${v.name_en}</td>
+            <td class="p-2 text-slate-600">${v.unit}</td>
+            <td class="p-2 text-slate-400">${v.level_type}</td>
+          </tr>
+        `;
+      });
+    }
+
+    function onStepSlider(val) {
+      document.getElementById('stepLabel').innerText = `+${val} 時間後`;
+      refreshView();
+    }
+
+    async function loadSample(type) {
+      const res = await fetch(`/api/load_sample?sample_type=${type}`, { method: 'POST' });
+      const data = await res.json();
+      currentData = data;
+      renderMetadata(data);
+      refreshView();
+    }
+
+    async function uploadGrib2(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: formData });
+      const data = await res.json();
+      currentData = data;
+      renderMetadata(data);
+      refreshView();
+    }
+
+    function refreshView() {
+      if (!currentData) return;
+      if (currentTab === 'map') {
+        renderMap();
+      } else if (currentTab === 'meteo') {
+        renderMeteo();
+      }
+    }
+
+    function renderMap() {
+      const varId = document.getElementById('varSelect').value;
+      const step = document.getElementById('stepSlider').value;
+      const area = document.getElementById('areaSelect').value;
+      const wind = document.getElementById('checkWind').checked;
+      const prmsl = document.getElementById('checkPrmsl').checked;
+      const level = document.getElementById('levelSelect').value;
+
+      const spinner = document.getElementById('loadingSpinner');
+      spinner.classList.remove('hidden');
+
+      const params = new URLSearchParams({
+        var_id: varId,
+        step: step,
+        wind: wind,
+        prmsl: prmsl,
+      });
+      if (area) params.append('area', area);
+      if (currentData.is_upper && level) params.append('level', level);
+
+      const url = `/api/map_image?${params.toString()}`;
+      const img = document.getElementById('mapImage');
+      img.onload = () => spinner.classList.add('hidden');
+      img.src = url;
+
+      document.getElementById('mapTitle').innerText = `${varId} (FT: +${step}h) ${area ? '【' + area + '】' : ''}`;
+    }
+
+    function renderMeteo() {
+      const city = document.getElementById('citySelect').value;
+      const img = document.getElementById('meteoImage');
+      img.src = `/api/meteogram_image?city=${encodeURIComponent(city)}`;
+    }
+
+    function refreshMeteo() {
+      renderMeteo();
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ['map', 'meteo', 'meta'].forEach(t => {
+        document.getElementById(`tab-${t}`).className = (t === tab)
+          ? 'py-3 px-4 text-sm tab-active flex items-center gap-1.5'
+          : 'py-3 px-4 text-sm text-slate-500 hover:text-slate-800 flex items-center gap-1.5';
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      refreshView();
+    }
+
+    function downloadFormat(fmt) {
+      const varId = document.getElementById('varSelect').value;
+      const step = document.getElementById('stepSlider').value;
+      const area = document.getElementById('areaSelect').value;
+      const city = document.getElementById('citySelect').value;
+      const params = new URLSearchParams({ format: fmt, var_id: varId, step: step, city: city });
+      if (area) params.append('area', area);
+      window.location.href = `/api/download?${params.toString()}`;
+    }
+
+    function downloadMapImage() {
+      const img = document.getElementById('mapImage');
+      if (img.src) {
+        const a = document.createElement('a');
+        a.href = img.src;
+        a.download = `msm_weather_map.png`;
+        a.click();
+      }
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>

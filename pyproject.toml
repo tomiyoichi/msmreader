@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "msmreader"
+version = "1.0.0"
+description = "気象庁 GPV-MSM (GRIB2) データ判読・可視化・エリア抽出・フォーマット変換ツール"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [
+    {name = "MSMreader Developers"}
+]
+keywords = ["weather", "meteorology", "jma", "msm", "grib2", "gis", "netcdf", "geotiff"]
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "matplotlib",
+    "eccodes",
+    "xarray",
+    "netcdf4",
+    "rasterio",
+    "shapely",
+    "fastapi",
+    "uvicorn",
+    "python-multipart"
+]
+
+[project.scripts]
+msm = "msmreader.cli:main"
+msmreader = "msmreader.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["msmreader*"]
+
+[tool.setuptools.package-data]
+msmreader = ["data/*.geojson", "web/static/*"]
