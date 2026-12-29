@@ -1,5 +1,7 @@
 # MSMreader: 気象庁 GPV-MSM データ解析・可視化・変換ツールキット
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 気象庁が配信するメソ数値予報モデル **GPV-MSM (Grid Point Value - Meso-Scale Model)** の GRIB2 形式データを自動判読し、2次元気象天気図の描画、ピンポイント時系列予報（メテオグラム）の作成、地域・矩形範囲のエリア切り出し、および GIS/解析標準フォーマット（NetCDF4, GeoTIFF, CSV, GeoJSON）への変換を支援する統合ツールキットです。
 
 ---
@@ -167,5 +169,14 @@ MSMreader/
 ├── tests/                   # ユニットテストスイート
 ├── sample_msm_surf.bin      # 地上サンプル実データ
 ├── sample_msm_upper.bin     # 気圧面サンプル実データ
+├── LICENSE                  # MIT ライセンス
 └── pyproject.toml           # パッケージ定義
 ```
+
+---
+
+## 📄 ライセンス
+
+本ソフトウェアは [MIT License](LICENSE) のもとで公開されています。
+
+Copyright (c) 2026 TOMI Yoichi

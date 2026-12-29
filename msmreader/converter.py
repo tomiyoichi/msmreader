@@ -1,3 +1,6 @@
+# Copyright (c) 2026 TOMI Yoichi
+# SPDX-License-Identifier: MIT
+
 """
 Format conversion engine for GPV-MSM meteorological data.
 Supports NetCDF4 (.nc), GeoTIFF (.tif), CSV (.csv), and GeoJSON (.geojson).

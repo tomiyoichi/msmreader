@@ -1,3 +1,6 @@
+# Copyright (c) 2026 TOMI Yoichi
+# SPDX-License-Identifier: MIT
+
 """
 FastAPI application for interactive MSM Web Dashboard.
 """

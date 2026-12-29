@@ -1,3 +1,6 @@
+# Copyright (c) 2026 TOMI Yoichi
+# SPDX-License-Identifier: MIT
+
 """
 Spatial subsetting and point extraction module for GPV-MSM data.
 """

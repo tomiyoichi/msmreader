@@ -1,3 +1,6 @@
+# Copyright (c) 2026 TOMI Yoichi
+# SPDX-License-Identifier: MIT
+
 """
 Visualization engine for GPV-MSM meteorological data using Matplotlib.
 Supports overlaying Japanese prefecture boundaries, pressure contours, wind vectors, and meteograms.

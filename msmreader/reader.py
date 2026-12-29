@@ -1,3 +1,6 @@
+# Copyright (c) 2026 TOMI Yoichi
+# SPDX-License-Identifier: MIT
+
 """
 GRIB2 parser and dataset model for JMA GPV-MSM data.
 """
